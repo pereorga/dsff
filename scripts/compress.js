@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
-import { createReadStream, createWriteStream } from "fs";
-import { pipeline } from "stream/promises";
-import { createGzip, createBrotliCompress, constants } from "zlib";
+import { createReadStream, createWriteStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
+import { constants, createBrotliCompress, createGzip } from "node:zlib";
 
 const files = process.argv.slice(2);
 

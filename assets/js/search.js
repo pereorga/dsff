@@ -110,7 +110,7 @@ const autocompleteInstance = createAutocomplete({
   displayKey: "text",
   searchKey: "search",
   titleKey: "title",
-  renderItem: (entry, searchTerm, searchTermNormalized) =>
+  renderItem: (entry, _searchTerm, searchTermNormalized) =>
     highlightMatches(entry.raw, searchTermNormalized),
   onSelect: (entry) => {
     window.location.href = "/concepte/" + encodeURIComponent(entry.value);

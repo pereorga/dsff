@@ -60,7 +60,7 @@ export function createAutocomplete(options) {
     );
   }
 
-  function defaultFilterFunction(items, searchTerm, searchTermNormalized) {
+  function defaultFilterFunction(items, _searchTerm, searchTermNormalized) {
     return items.filter((entry) =>
       entry[searchKey].includes(searchTermNormalized),
     );

@@ -1,27 +1,20 @@
 {
   "name": "dsff",
-  "type": "module",
   "description": "Diccionari de Sinònims de Frases Fetes (DSFF)",
-  "author": "Pere Orga Esteve <pere@orga.cat>",
   "homepage": "https://dsff.uab.cat/",
-  "license": "AGPL-3.0-or-later",
-  "repository": "https://github.com/pereorga/dsff.git",
   "bugs": "https://github.com/pereorga/dsff/issues",
+  "repository": "https://github.com/pereorga/dsff.git",
+  "license": "AGPL-3.0-or-later",
+  "author": "Pere Orga Esteve <pere@orga.cat>",
+  "type": "module",
   "scripts": {
-    "build": "(cd go/ && go build -trimpath -buildvcs=false -ldflags=\"-s -w\" -o ../dsff)",
+    "build": "(cd go/ && go build -tags=nethttpomithttp2 -trimpath -buildvcs=false -ldflags=\"-s -w\" -o ../dsff)",
     "build:assets": "npm run build:css && npm run build:js && npm run compress:assets",
     "build:css": "esbuild assets/css/main.css --bundle --minify --outfile=public/css/main.min.css",
     "build:js": "esbuild assets/js/search.js --bundle --minify --outfile=public/js/search.min.js",
-    "compress:assets": "node scripts/compress.js public/css/main.min.css public/js/search.min.js",
-    "fix": "npm run fix:prettier && npm run fix:go",
-    "fix:go": "(cd go/ && go fmt)",
-    "fix:prettier": "prettier --write .",
-    "lint": "npm run lint:prettier && npm run lint:go",
-    "lint:go": "(cd go/ && go vet && gofmt -d .)",
-    "lint:prettier": "prettier --check ."
+    "compress:assets": "node scripts/compress.js public/css/main.min.css public/js/search.min.js"
   },
   "devDependencies": {
-    "esbuild": "0.28.2",
-    "prettier": "3.9.10"
+    "esbuild": "0.28.2"
   }
 }
