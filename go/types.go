@@ -30,7 +30,8 @@ type Entry struct {
 type PageData struct {
 	Title        string
 	CanonicalURL string
-	AssetVersion string
+	CSSVersion   string
+	JSVersion    string
 
 	// Flags to indicate the page being rendered
 	IsHomepage         bool
@@ -45,10 +46,11 @@ type PageData struct {
 	SearchQuery  string
 	SearchMode   string
 	SearchModes  []string
+	Letters      []string
 	CurrentPage  int
 	TotalPages   int
-	PreviousPage int
-	NextPage     int
+	PreviousPage string
+	NextPage     string
 
 	// Used in concept pages
 	Concept template.HTML // The concept title. May contain HTML, e.g. <sup>1</sup>.

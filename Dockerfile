@@ -23,8 +23,11 @@ COPY --from=builder /app/dsff .
 # include JSON data file
 COPY data.json.gz .
 
-# include static assets
-COPY public/ public/
+# The CMS checkout also contains PHP, legacy scripts and the search index.
+COPY public/css/main.min.css public/css/main.min.css.gz public/css/main.min.css.br public/css/
+COPY public/js/search.min.js public/js/search.min.js.gz public/js/search.min.js.br public/js/
+COPY public/img/by-nc-sa.svg public/img/uab.svg public/img/
+COPY public/favicon.ico public/opensearch.xml public/robots.txt public/
 
 EXPOSE 80
 

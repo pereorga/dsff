@@ -5,11 +5,6 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-	"slices"
-	"strconv"
-
-	"golang.org/x/text/collate"
-	"golang.org/x/text/language"
 )
 
 // basicPageHandler returns an HTTP handler function for rendering basic static pages.
@@ -41,36 +36,30 @@ func basicPageHandler(title string) http.HandlerFunc {
 
 // renderPage executes the main template and reports any rendering error.
 func renderPage(w http.ResponseWriter, pageData PageData) {
-	pageData.AssetVersion = AssetVersion
-	err := MainTemplate.Execute(w, pageData)
+	pageData.CSSVersion = stylesheet.version
+	pageData.JSVersion = searchScript.version
+	var buf bytes.Buffer
+	err := MainTemplate.Execute(&buf, pageData)
 	if err != nil {
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
 	}
+	_, _ = w.Write(buf.Bytes())
 }
 
-// searchHandler handles requests for the homepage and search queries.
+// searchHandler handles requests for the homepage and search queries (GET /{$}).
 // It processes the search query, search mode, and pagination from the URL parameters,
 // retrieves the corresponding dictionary entries, and renders the results using the main template.
 // If no query is provided, it displays the homepage.
 //
 // Additionally:
-//   - Serves a 404 page for non-root paths
 //   - Renders search results with proper pagination and sorting
 //   - Page numbers are normalized (invalid values default to 1)
 func searchHandler(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" {
-		serveNotFound(w)
-		return
-	}
-
-	query := r.URL.Query().Get("frase")
-	searchMode := r.URL.Query().Get("mode")
-	pageNumberParam := r.URL.Query().Get("pagina")
-
-	pageNumber := 1
-	parsedPageNumber, err := strconv.Atoi(pageNumberParam)
-	if err == nil && parsedPageNumber > 0 {
-		pageNumber = parsedPageNumber
+	query, searchMode, pageNumber := searchParams(r)
+	normalizedQuery := normalizeForSearch(query)
+	if normalizedQuery == "" {
+		query = ""
 	}
 
 	title := "Diccionari de Sinònims de Frases Fetes"
@@ -82,22 +71,27 @@ func searchHandler(w http.ResponseWriter, r *http.Request) {
 		IsHomepage:   true,
 		SearchQuery:  query,
 		SearchMode:   searchMode,
-		SearchModes:  []string{SearchModeConte, SearchModeComencaPer, SearchModeAcabaEn, SearchModeCoincident},
+		SearchModes:  searchModes,
+		Letters:      ConceptLetters,
 		Title:        title,
 		CurrentPage:  pageNumber,
-		CanonicalURL: getCanonicalURL(r),
+		CanonicalURL: BaseCanonicalURL + searchURL(query, searchMode, pageNumber),
 	}
 
-	normalizedQuery := normalizeForSearch(query)
 	if normalizedQuery != "" {
 		entries, total := getEntries(normalizedQuery, searchMode, pageNumber, DefaultPageSize)
+		if pageNumber > 1 && len(entries) == 0 {
+			// A bookmarked results page may disappear after a data update.
+			http.Redirect(w, r, searchURL(query, searchMode, 1), http.StatusFound)
+			return
+		}
 		pageData.PhrasesHTML = template.HTML(renderEntriesForSearch(entries))
 		pageData.TotalPages = (total + DefaultPageSize - 1) / DefaultPageSize
 		if pageNumber > 1 {
-			pageData.PreviousPage = pageNumber - 1
+			pageData.PreviousPage = searchURL(query, searchMode, pageNumber-1)
 		}
 		if pageNumber < pageData.TotalPages {
-			pageData.NextPage = pageNumber + 1
+			pageData.NextPage = searchURL(query, searchMode, pageNumber+1)
 		}
 	}
 
@@ -144,33 +138,12 @@ func letterHandler(w http.ResponseWriter, r *http.Request) {
 //   - Serves a 404 page if no entries found for the concept
 //   - Sorts entries by accepció, antònim, and phrase
 func conceptHandler(w http.ResponseWriter, r *http.Request) {
-	entries := getEntriesByConceptSlug(r.PathValue("concept"))
+	slug := getConceptSlug(r.PathValue("concept"))
+	entries := EntriesByConceptSlug[slug]
 	if len(entries) == 0 {
 		serveNotFound(w)
 		return
 	}
-
-	// Sort entries for this concept by accepció, antònim, and phrase.
-	// This ensures a consistent and logical order for display.
-	collator := collate.New(language.Catalan)
-	slices.SortFunc(entries, func(a, b Entry) int {
-		// 1) Compare by the numbered meaning from the concept.
-		comparison := collator.CompareString(a.AccepcioConcepte, b.AccepcioConcepte)
-		if comparison != 0 {
-			return comparison
-		}
-
-		// 2) Put antonyms at the end.
-		if a.AntonimConcepte != b.AntonimConcepte {
-			if a.AntonimConcepte {
-				return 1
-			}
-			return -1
-		}
-
-		// 3) Compare by phrase without parentheses content.
-		return collator.CompareString(a.TitleNormalizedWpc, b.TitleNormalizedWpc)
-	})
 
 	pageData := PageData{
 		Title:         getConceptTitle(entries[0].Concepte),
@@ -181,6 +154,11 @@ func conceptHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	renderPage(w, pageData)
+}
+
+// notFoundHandler serves the custom HTML 404 page for unmatched GET routes.
+func notFoundHandler(w http.ResponseWriter, _ *http.Request) {
+	serveNotFound(w)
 }
 
 // serveNotFound renders a standard 404 Not Found error page.

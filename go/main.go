@@ -25,9 +25,10 @@ const (
 	SearchModeCoincident = "Coincident"
 )
 
-// AssetVersion is a content hash of the minified CSS and JavaScript assets.
-// It is appended to asset URLs to invalidate browser caches when they change.
-var AssetVersion string
+var (
+	stylesheet   asset
+	searchScript asset
+)
 
 var (
 	NotFoundTemplate *template.Template
@@ -44,22 +45,13 @@ var (
 	PhrasesMap map[string]bool
 	// ConceptsByFirstLetter maps initial letters to their associated concepts.
 	ConceptsByFirstLetter map[string][]string
+	// ConceptLetters contains the sorted unique initial letters of all concepts.
+	ConceptLetters []string
+	// EntriesByConceptSlug maps lowercase concept slugs to their pre-sorted entries.
+	EntriesByConceptSlug map[string][]Entry
 )
 
-func main() {
-	// Load the dictionary data from the gzipped JSON file.
-	// This populates the AllEntries, PhrasesMap, and ConceptsByFirstLetter variables.
-	err := loadDataFromFile("data.json.gz")
-	if err != nil {
-		log.Fatalf("Failed to load data: %v", err)
-	}
-
-	log.Printf("Loaded %d entries, covering %d initial letters.\n",
-		len(AllEntries), len(ConceptsByFirstLetter))
-
-	// Hash the minified assets so asset URLs change only when their contents do.
-	AssetVersion = computeAssetVersion("public/css/main.min.css", "public/js/search.min.js")
-
+func initTemplates() {
 	// Parse the HTML templates from the embedded filesystem.
 	// main.html is the layout; templates/pages/*.html define static page partials.
 	MainTemplate = template.Must(template.New("main.html").ParseFS(
@@ -68,12 +60,13 @@ func main() {
 		"templates/pages/*.html",
 	))
 	NotFoundTemplate = template.Must(template.New("404.html").ParseFS(TemplateFS, "templates/404.html"))
+}
 
-	// Create a new ServeMux to handle HTTP requests.
+func newMux() *http.ServeMux {
 	mux := http.NewServeMux()
 
-	// Register handlers for the main application routes.
-	mux.HandleFunc("GET /", searchHandler)
+	// Exact homepage only; plain "GET /" would catch every unmatched path.
+	mux.HandleFunc("GET /{$}", searchHandler)
 	mux.HandleFunc("GET /lletra/{letter}", letterHandler)
 	mux.HandleFunc("GET /concepte/{concept}", conceptHandler)
 	mux.HandleFunc("GET /abreviatures", basicPageHandler("Abreviatures"))
@@ -81,19 +74,20 @@ func main() {
 	mux.HandleFunc("GET /credits", basicPageHandler("Crèdits"))
 	mux.HandleFunc("GET /presentacio", basicPageHandler("Presentació"))
 
-	// Register handlers for serving static files.
-	// These are handled individually to avoid showing the annoying default
-	// directory file listing.
-	//
-	// Include the build date in minified asset URLs to invalidate browser caches
-	// when a new binary is deployed.
-	mux.HandleFunc("GET /css/main.min.css", precompressedFileHandler("public/css/main.min.css", "text/css"))
-	mux.HandleFunc("GET /js/search.min.js", precompressedFileHandler("public/js/search.min.js", "application/javascript"))
-	cachedPublicFiles := cachedFileServer("public/")
+	// Serve static files individually to avoid exposing directory listings.
+	// Minified asset URLs include a content hash query parameter to invalidate
+	// browser caches when their contents change.
+	mux.Handle("GET /css/main.min.css", stylesheet)
+	mux.Handle("GET /js/search.min.js", searchScript)
 	publicFiles := http.FileServer(http.Dir("public/"))
-	mux.Handle("GET /img/by-nc-sa.svg", cachedPublicFiles)
-	mux.Handle("GET /img/uab.svg", cachedPublicFiles)
-	mux.Handle("GET /favicon.ico", cachedPublicFiles)
+	// Change the image URL manually when replacing a logo or favicon.
+	images := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		publicFiles.ServeHTTP(w, r)
+	})
+	mux.Handle("GET /img/by-nc-sa.svg", images)
+	mux.Handle("GET /img/uab.svg", images)
+	mux.Handle("GET /favicon.ico", images)
 	mux.Handle("GET /opensearch.xml", publicFiles)
 	mux.Handle("GET /robots.txt", publicFiles)
 
@@ -107,14 +101,38 @@ func main() {
 		http.Redirect(w, r, redirectURL, http.StatusMovedPermanently)
 	})
 
+	// Custom HTML 404 for unmatched GET paths (registered last among path patterns).
+	mux.HandleFunc("GET /{path...}", notFoundHandler)
+
+	return mux
+}
+
+func main() {
+	// Load the dictionary data from the gzipped JSON file.
+	// This populates AllEntries, PhrasesMap, ConceptsByFirstLetter,
+	// ConceptLetters, and EntriesByConceptSlug.
+	err := loadDataFromFile("data.json.gz")
+	if err != nil {
+		log.Fatalf("Failed to load data: %v", err)
+	}
+
+	log.Printf("Loaded %d entries, covering %d initial letters.",
+		len(AllEntries), len(ConceptsByFirstLetter))
+
+	// Hash the minified assets so asset URLs change only when their contents do.
+	stylesheet = loadAsset("public/css/main.min.css", "text/css")
+	searchScript = loadAsset("public/js/search.min.js", "application/javascript")
+
+	initTemplates()
+
 	serverAddress := getServerAddress()
 	server := &http.Server{
 		Addr:         serverAddress,
-		Handler:      mux,
+		Handler:      newMux(),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
-	log.Println("Server started at", serverAddress)
+	log.Printf("Server started at http://localhost%s/", serverAddress)
 	log.Fatal(server.ListenAndServe())
 }

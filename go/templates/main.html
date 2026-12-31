@@ -6,7 +6,7 @@
   <meta name="description" content="Diccionari de Sinònims de Frases Fetes (DSFF), de M.Teresa Espinal">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#760c28">
-  <link rel="stylesheet" href="/css/main.min.css{{if .AssetVersion}}?v={{.AssetVersion}}{{end}}">
+  <link rel="stylesheet" href="/css/main.min.css{{if .CSSVersion}}?v={{.CSSVersion}}{{end}}">
   {{- if .CanonicalURL -}}
     <link rel="canonical" href="{{ .CanonicalURL }}">
   {{- end -}}
@@ -17,7 +17,7 @@
   <nav class="navbar navbar-expand-lg navbar-dark">
     <div class="container">
       <div class="text-light"><a href="/" class="navbar-brand">Diccionari de sinònims de frases fetes</a><div>M.Teresa Espinal</div></div>
-      <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbar-collapse" aria-label="Desplega el menú">
+      <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbar-collapse" aria-controls="navbar-collapse" aria-expanded="false" aria-label="Desplega el menú">
         <span class="navbar-toggler-icon"></span>
       </button>
       <div class="collapse navbar-collapse justify-content-end" id="navbar-collapse">
@@ -33,7 +33,7 @@
       </div>
     </div>
   </nav>
-  <div class="container py-4 mt-md-3 mb-md-5">
+  <main class="container py-4 mt-md-3 mb-md-5">
     {{- if .IsPresentacioPage -}}
       {{ template "page_presentacio" . }}
     {{- else if .IsConeixPage -}}
@@ -91,11 +91,11 @@
           {{- if gt .TotalPages 1 -}}
             <ul class="pagination">
               {{- if .PreviousPage -}}
-                <li><a href="/?mode={{.SearchMode}}&frase={{.SearchQuery}}&pagina={{.PreviousPage}}" title="Pàgina anterior" rel="prev nofollow">&laquo;</a></li>
+                <li><a href="{{.PreviousPage}}" title="Pàgina anterior" rel="prev nofollow">&laquo;</a></li>
               {{- end -}}
               <li><span>Pàgina {{.CurrentPage}} de {{.TotalPages}}</span></li>
               {{- if .NextPage -}}
-                <li><a href="/?mode={{.SearchMode}}&frase={{.SearchQuery}}&pagina={{.NextPage}}" title="Pàgina següent" rel="next nofollow">&raquo;</a></li>
+                <li><a href="{{.NextPage}}" title="Pàgina següent" rel="next nofollow">&raquo;</a></li>
               {{- end -}}
             </ul>
           {{- end -}}
@@ -109,27 +109,29 @@
         <div class="search-section">
           <label>Llista de conceptes</label>
           <div class="letters">
-            <a href="/lletra/A">A</a> <a href="/lletra/B">B</a> <a href="/lletra/C">C</a> <a href="/lletra/D">D</a> <a href="/lletra/E">E</a> <a href="/lletra/F">F</a> <a href="/lletra/G">G</a> <a href="/lletra/H">H</a> <a href="/lletra/I">I</a> <a href="/lletra/J">J</a> <a href="/lletra/L">L</a> <a href="/lletra/M">M</a> <a href="/lletra/N">N</a> <a href="/lletra/O">O</a> <a href="/lletra/P">P</a> <a href="/lletra/Q">Q</a> <a href="/lletra/R">R</a> <a href="/lletra/S">S</a> <a href="/lletra/T">T</a> <a href="/lletra/U">U</a> <a href="/lletra/V">V</a> <a href="/lletra/X">X</a> <a href="/lletra/Z">Z</a>
+            {{- range .Letters }}
+              <a href="/lletra/{{ . }}">{{ . }}</a>
+            {{- end }}
           </div>
         </div>
       {{- end -}}
     {{- end -}}
-  </div>
+  </main>
   <footer class="mt-4">
     <div class="container text-center">
-      <p><a href="//www.uab.cat"><img alt="Logo UAB" title="Universitat Autònoma de Barcelona" src="/img/uab.svg" width="150" height="56"></a></p>
+      <p><a href="https://www.uab.cat"><img alt="Logo UAB" title="Universitat Autònoma de Barcelona" src="/img/uab.svg" width="150" height="56"></a></p>
       <p class="mt-4"><small>&copy; 2025 M.Teresa Espinal</small></p>
     </div>
   </footer>
   {{- /* Inline a minified version of js/main.js to avoid unnecessary HTTP requests */ -}}
-  <script>(()=>{const t=document.querySelector(".navbar-toggler"),e=document.querySelector("#navbar-collapse");t.addEventListener("click",()=>{e.classList.toggle("show")})})();</script>
+  <script>(()=>{var e=document.querySelector(".navbar-toggler"),a=document.querySelector("#navbar-collapse");e.addEventListener("click",()=>{let t=a.classList.toggle("show");e.setAttribute("aria-expanded",String(t))});})();</script>
   {{- if .IsHomepage -}}
     {{/*
       search.min.js includes:
       - Custom code for the concept selector and search (js/search.js)
       - Concept list (js/conceptes.json)
     */}}
-    <script defer src="/js/search.min.js{{if .AssetVersion}}?v={{.AssetVersion}}{{end}}"></script>
+    <script defer src="/js/search.min.js{{if .JSVersion}}?v={{.JSVersion}}{{end}}"></script>
   {{- end -}}
 </body>
 </html>

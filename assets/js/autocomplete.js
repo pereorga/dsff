@@ -1,111 +1,100 @@
-/**
- * Reusable autocomplete module
- *
- * Data items are plain objects; callers pass key names for each role:
- *   searchKey  — substring match + normalized prefix ranking (accents stripped)
- *   displayKey — HTML rendered in each suggestion row
- *   titleKey   — exact-prefix ranking and identity (slug or id; may keep accents)
- *
- * Usage:
- * ```js
- * import { createAutocomplete } from './autocomplete.js';
- *
- * createAutocomplete({
- *   inputElement: document.querySelector('#search'),
- *   containerElement: document.querySelector('.search-form'),
- *   data: myDataArray,
- *   searchKey: 'search',
- *   displayKey: 'display',
- *   titleKey: 'title',
- *   onSelect: (item) => console.log('Selected:', item),
- *   renderItem: (item, searchTerm) => item[displayKey], // optional
- *   maxResults: 10,
- *   normalizeText: (text) => text.toLowerCase()
- * });
- * ```
- */
+const collator = new Intl.Collator("ca");
+
+function canonicalText(text) {
+  return text.normalize("NFC").toLocaleLowerCase("ca").replaceAll("’", "'");
+}
 
 export function normalizeText(text) {
-  // Match backend normalization: only remove specific Catalan accents.
-  // Leave ç unchanged (unlike NFD normalization which converts ç to c).
-  return text
-    .replace(/[à]/g, "a")
+  // Fold Catalan vowels but keep ç distinct from c.
+  return canonicalText(text)
+    .replace(/à/g, "a")
     .replace(/[èé]/g, "e")
     .replace(/[íï]/g, "i")
     .replace(/[òó]/g, "o")
     .replace(/[úü]/g, "u");
 }
 
-export function createAutocomplete(options) {
-  const {
-    inputElement,
-    containerElement,
-    data,
-    searchKey,
-    displayKey,
-    titleKey,
-    onSelect,
-    onClose,
-    maxResults = 10,
-    normalizeText: customNormalize = normalizeText,
-    filterFunction,
-    sortFunction,
-    renderItem,
-    enableTextSelect = false,
-  } = options;
+function rank(title, query) {
+  if (title === query) return 0;
+  if (title.startsWith(query)) return 1;
+  if (title.split(/[\s-]+/).some((word) => word.startsWith(query))) return 2;
+  return 3;
+}
 
-  if (!inputElement || !containerElement || !data || !onSelect) {
-    throw new Error(
-      "createAutocomplete requires: inputElement, containerElement, data, and onSelect",
-    );
+export function rankMatches(items, term, normalized) {
+  const accented = canonicalText(term);
+  return items
+    .map((item) => ({
+      item,
+      rank: rank(item.search, normalized),
+      exactAccent:
+        accented !== normalized && canonicalText(item.title).includes(accented)
+          ? 0
+          : 1,
+    }))
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        a.exactAccent - b.exactAccent ||
+        collator.compare(a.item.title, b.item.title),
+    )
+    .map(({ item }) => item);
+}
+
+function formatTitle(text) {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replace(/\d/g, "<sup>$&</sup>");
+}
+
+// Catalan accent folding preserves the offsets of the NFC title.
+export function highlightMatches({ title, search }, query) {
+  if (!query || title.length !== search.length) return formatTitle(title);
+
+  let html = "";
+  let from = 0;
+  let start = search.indexOf(query);
+  while (start !== -1) {
+    html += formatTitle(title.slice(from, start));
+    from = start + query.length;
+    while (search.startsWith(query, from)) from += query.length;
+    html += `<span class="highlight">${formatTitle(title.slice(start, from))}</span>`;
+    start = search.indexOf(query, from);
   }
+  return html + formatTitle(title.slice(from));
+}
 
-  function defaultFilterFunction(items, _searchTerm, searchTermNormalized) {
-    return items.filter((entry) =>
-      entry[searchKey].includes(searchTermNormalized),
-    );
-  }
+export function createAutocomplete({
+  inputElement,
+  containerElement,
+  data,
+  onSelect,
+  enableTextSelect,
+}) {
+  const listboxId = `${inputElement.id}-listbox`;
+  inputElement.setAttribute("role", "combobox");
+  inputElement.setAttribute("aria-autocomplete", "list");
+  inputElement.setAttribute("aria-expanded", "false");
+  inputElement.setAttribute("aria-controls", listboxId);
 
-  function defaultSortFunction(items, searchTerm, searchTermNormalized) {
-    return items.sort((a, b) => {
-      // Check if title starts with search term (exact accents as typed).
-      const aStartsExact = a[titleKey].startsWith(searchTerm);
-      const bStartsExact = b[titleKey].startsWith(searchTerm);
-
-      // Check if searchable form starts with normalized query (accents stripped).
-      // Use searchKey, not titleKey: titles keep accents (e.g. "absència") while
-      // the normalized query does not (e.g. "absencia").
-      const aStarts = a[searchKey].startsWith(searchTermNormalized);
-      const bStarts = b[searchKey].startsWith(searchTermNormalized);
-
-      // 1. Prioritize exact accent matches that start with search term.
-      if (aStartsExact && !bStartsExact) {
-        return -1;
-      }
-      if (!aStartsExact && bStartsExact) {
-        return 1;
-      }
-
-      // 2. Then prioritize normalized matches that start with search term.
-      if (aStarts && !bStarts) {
-        return -1;
-      }
-      if (!aStarts && bStarts) {
-        return 1;
-      }
-
-      // 3. If both start or both don't start, maintain original order.
-      return 0;
-    });
-  }
+  const status = document.createElement("div");
+  status.setAttribute("role", "status");
+  status.className = "autocomplete-status";
+  containerElement.appendChild(status);
 
   const autocompleteContainer = document.createElement("div");
+  autocompleteContainer.id = listboxId;
+  autocompleteContainer.setAttribute("role", "listbox");
+  autocompleteContainer.setAttribute("aria-label", "Conceptes");
   autocompleteContainer.className = "autocomplete-container";
   autocompleteContainer.tabIndex = -1;
   containerElement.appendChild(autocompleteContainer);
 
-  // Track selected index for arrow key navigation.
-  let selectedIndex = -1;
+  const items = autocompleteContainer.children;
+  let selectedIndex = 0;
 
   // Track whether mouse has moved (to prevent hover selection on stationary mouse).
   let mouseHasMoved = true;
@@ -116,43 +105,45 @@ export function createAutocomplete(options) {
   function closeAutocomplete() {
     autocompleteContainer.innerHTML = "";
     autocompleteContainer.classList.remove("active");
-    selectedIndex = -1;
-    if (onClose) {
-      onClose();
-    }
+    status.textContent = "";
+    inputElement.setAttribute("aria-expanded", "false");
+    inputElement.removeAttribute("aria-activedescendant");
   }
 
-  function updateSelectedItem(items, index) {
-    for (const [i, item] of items.entries()) {
+  function selectItem(index) {
+    selectedIndex = index;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
       if (i === index) {
         item.classList.add("selected");
+        item.setAttribute("aria-selected", "true");
+        inputElement.setAttribute("aria-activedescendant", item.id);
         item.scrollIntoView({ behavior: "instant", block: "nearest" });
       } else {
         item.classList.remove("selected");
+        item.setAttribute("aria-selected", "false");
       }
     }
   }
 
-  function displayAutocomplete({
-    matches,
-    searchTerm,
-    searchTermNormalized,
-    onItemHover,
-  }) {
+  function displayAutocomplete(matches, query) {
     if (matches.length === 0) {
       closeAutocomplete();
+      status.textContent = "No s'ha trobat cap concepte.";
       return;
     }
 
     autocompleteContainer.innerHTML = "";
+    status.textContent = "";
     autocompleteContainer.classList.add("active");
+    inputElement.setAttribute("aria-expanded", "true");
 
     for (const [index, entry] of matches.entries()) {
       const item = document.createElement("div");
+      item.id = `${listboxId}-option-${index}`;
+      item.setAttribute("role", "option");
       item.className = "autocomplete-item";
-      item.innerHTML = renderItem
-        ? renderItem(entry, searchTerm, searchTermNormalized)
-        : entry[displayKey];
+      item.innerHTML = highlightMatches(entry, query);
 
       item.addEventListener("click", () => {
         closeAutocomplete();
@@ -161,13 +152,14 @@ export function createAutocomplete(options) {
 
       // Sync mouse hover with keyboard selection.
       item.addEventListener("mouseenter", () => {
-        if (onItemHover) {
-          onItemHover(index);
+        if (mouseHasMoved) {
+          selectItem(index);
         }
       });
 
       autocompleteContainer.appendChild(item);
     }
+    selectItem(0);
   }
 
   autocompleteContainer.addEventListener("mousemove", () => {
@@ -189,16 +181,11 @@ export function createAutocomplete(options) {
 
   inputElement.addEventListener("input", (e) => {
     shouldSelectOnFocus = false;
-    const searchTerm = e.target.value.trim().toLocaleLowerCase("ca");
-    const searchTermNormalized = customNormalize(searchTerm);
-
-    // Clear any visual selection and reset selected index when input changes.
-    const previousItems =
-      autocompleteContainer.querySelectorAll(".autocomplete-item");
-    for (const item of previousItems) {
-      item.classList.remove("selected");
-    }
-    selectedIndex = -1;
+    const searchTerm = e.target.value.trim();
+    const searchTermNormalized = normalizeText(searchTerm).replace(
+      /\s+(?=\d+$)/,
+      "",
+    );
 
     // Reset mouse tracking when results change.
     mouseHasMoved = false;
@@ -208,61 +195,39 @@ export function createAutocomplete(options) {
       return;
     }
 
-    const filter = filterFunction || defaultFilterFunction;
-    const sort = sortFunction || defaultSortFunction;
-
-    let matches = filter(data, searchTerm, searchTermNormalized);
-    matches = sort(matches, searchTerm, searchTermNormalized);
-    matches = matches.slice(0, maxResults);
-
-    displayAutocomplete({
-      matches,
-      searchTerm,
-      searchTermNormalized,
-      onItemHover: (hoveredIndex) => {
-        // Only update selection if mouse has actually moved.
-        if (mouseHasMoved) {
-          selectedIndex = hoveredIndex;
-          const items =
-            autocompleteContainer.querySelectorAll(".autocomplete-item");
-          updateSelectedItem(items, selectedIndex);
-        }
-      },
-    });
-
-    // Auto-select the first item by default.
-    if (matches.length > 0) {
-      selectedIndex = 0;
-      const items =
-        autocompleteContainer.querySelectorAll(".autocomplete-item");
-      updateSelectedItem(items, selectedIndex);
-    }
+    const candidates = data.filter((entry) =>
+      entry.search.includes(searchTermNormalized),
+    );
+    const matches = rankMatches(candidates, searchTerm, searchTermNormalized);
+    // Keep every exact match even when there are more than ten.
+    let limit = 10;
+    while (matches[limit]?.search === searchTermNormalized) limit++;
+    displayAutocomplete(matches.slice(0, limit), searchTermNormalized);
   });
 
   inputElement.addEventListener("keydown", (e) => {
     mouseHasMoved = false;
-    const items = autocompleteContainer.querySelectorAll(".autocomplete-item");
 
+    if (e.isComposing) return;
+    if (e.key === "Escape" || e.key === "Tab") {
+      if (e.key === "Escape" && (items.length || status.textContent))
+        e.preventDefault();
+      closeAutocomplete();
+      return;
+    }
     if (items.length === 0) {
       return;
     }
 
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      selectedIndex = (selectedIndex + 1) % items.length;
-      updateSelectedItem(items, selectedIndex);
+      selectItem((selectedIndex + 1) % items.length);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      selectedIndex = selectedIndex <= 0 ? items.length - 1 : selectedIndex - 1;
-      updateSelectedItem(items, selectedIndex);
+      selectItem((selectedIndex + items.length - 1) % items.length);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      // Click the selected item (first item is selected by default).
-      if (selectedIndex >= 0 && items.length > 0) {
-        items[selectedIndex].click();
-      }
-    } else if (e.key === "Escape") {
-      closeAutocomplete();
+      items[selectedIndex].click();
     }
   });
 
@@ -272,13 +237,5 @@ export function createAutocomplete(options) {
     }
   });
 
-  // Return API for programmatic control.
-  return {
-    close() {
-      closeAutocomplete();
-    },
-    getContainer() {
-      return autocompleteContainer;
-    },
-  };
+  return { close: closeAutocomplete };
 }

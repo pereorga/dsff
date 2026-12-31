@@ -9,9 +9,9 @@
   "type": "module",
   "scripts": {
     "build": "(cd go/ && go build -tags=nethttpomithttp2 -trimpath -buildvcs=false -ldflags=\"-s -w\" -o ../dsff)",
-    "build:assets": "npm run build:css && npm run build:js && npm run compress:assets",
-    "build:css": "esbuild assets/css/main.css --bundle --minify --outfile=public/css/main.min.css",
-    "build:js": "esbuild assets/js/search.js --bundle --minify --outfile=public/js/search.min.js",
+    "build:assets": "npm run build:css && npm run build:js",
+    "build:css": "esbuild assets/css/main.css --bundle --minify --outfile=public/css/main.min.css && node scripts/compress.js public/css/main.min.css",
+    "build:js": "node scripts/extract-conceptes.js assets/js/conceptes.json && esbuild assets/js/search.js --bundle --minify --outfile=public/js/search.min.js && node scripts/compress.js public/js/search.min.js",
     "compress:assets": "node scripts/compress.js public/css/main.min.css public/js/search.min.js"
   },
   "devDependencies": {

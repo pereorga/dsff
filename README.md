@@ -34,6 +34,8 @@ docker compose up
 ./dsff
 ```
 
+After changing `data.json.gz`, the CSS or the JavaScript, run `npm ci` and `npm run build:assets`. The build regenerates the concept list from the dictionary and bundles it into `search.min.js`.
+
 ## Copyright and License
 
 Copyright (c) Pere Orga Esteve <pere@orga.cat>, 2025.
@@ -79,6 +81,8 @@ docker compose up
 (cd go/ && go build -o ../dsff)
 ./dsff
 ```
+
+Si canvieu `data.json.gz`, el CSS o el JavaScript, executeu `npm ci` i `npm run build:assets`. La compilació regenera la llista de conceptes a partir del diccionari i la incorpora a `search.min.js`.
 
 ## Copyright i llicència
 
