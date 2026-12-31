@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
+	"golang.org/x/text/unicode/norm"
 )
 
 // computeAssetVersion returns a short content hash of the given files, used to
@@ -687,8 +688,7 @@ func toLowercaseNoAccents(input string) string {
 // It removes parentheses, normalizes some characters (e.g., "’" to "'"),
 // converts to lowercase, and removes accents.
 func normalizeForSearch(input string) string {
-	// TODO: ideally, we would also normalize Unicode here and in the database
-	// export (NFC). But this has not been necessary so far.
+	// TODO: also normalize the database export to NFC.
 	normalizeSearchReplacer := strings.NewReplacer(
 		// Perform some UTF-8 normalizations
 		"’", "'",
@@ -697,7 +697,7 @@ func normalizeForSearch(input string) string {
 		"(", "",
 		")", "",
 	)
-	query := normalizeSearchReplacer.Replace(input)
+	query := normalizeSearchReplacer.Replace(norm.NFC.String(input))
 
 	// Convert multiple spaces to single space
 	query = strings.Join(strings.Fields(query), " ")
